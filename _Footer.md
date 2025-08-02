@@ -1,0 +1,1 @@
+Copyright (c) 2025 Jeff. Gelicenseerd onder de MIT-licentie.
