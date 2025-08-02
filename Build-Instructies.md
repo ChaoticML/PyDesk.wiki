@@ -8,11 +8,8 @@ Voordat u begint, zorg ervoor dat de volgende software is geïnstalleerd op uw s
 
 *   **Python 3.11:** Download van [python.org](https://www.python.org/downloads/).
 *   **Git:** Download van [git-scm.com](https://git-scm.com/downloads/).
-*   **uv (aanbevolen virtuele omgeving manager):** Installeer via pip:
-    ```bash
-    pip install uv
-    ```
-    (Als alternatief kunt u `pip` en `venv` gebruiken, maar `uv` is significant sneller.)
+*   **uv (aanbevolen virtuele omgeving manager):** Download van [uv](https://docs.astral.sh/uv/getting-started/installation/#__tabbed_1_2/).
+    (Als alternatief kunt u `pip` en `venv` gebruiken, maar `uv` is een heel stuk vlotter.)
 
 ### Stappenplan
 
