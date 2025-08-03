@@ -4,15 +4,13 @@ Dit document schetst de toekomstige richting en geplande ontwikkelingen voor HES
 
 ---
 
-### Korte Termijn (Focus: Verfijning & Directe Bruikbaarheid) - Richting v2.1.0
-
-Deze fase richt zich op snelle, impactvolle verbeteringen die voortbouwen op de nieuwe v2.0.0 basis.
+### Korte Termijn (Focus: Verfijning & Directe Bruikbaarheid)
 
 *   **Wachtwoord Wijzigen Functionaliteit:** Een veilige manier voor de gebruiker om het hoofdwachtwoord te wijzigen vanuit de applicatie-interface. Dit omvat het opnieuw versleutelen van alle gevoelige notities met de nieuwe sleutel.
 *   **Verbeterde Filteropties voor Geschiedenis:** De geschiedenisweergave van tickets doorzoekbaar en filterbaar maken (bijv. op "alleen reacties" of "alleen statuswijzigingen") voor snellere analyse.
 *   **Data Export (Basis):** Een eerste versie van een exportfunctie, bijvoorbeeld de mogelijkheid om een enkele ticketgeschiedenis als `.txt` of `.pdf` te exporteren.
 
-### Middellange Termijn (Focus: Functionele Uitbreiding) - Richting v2.x.0
+### Middellange Termijn (Focus: Functionele Uitbreiding)
 
 Deze fase omvat de toevoeging van nieuwe, veelgevraagde functies die de productiviteit aanzienlijk uitbreiden.
 
@@ -20,7 +18,7 @@ Deze fase omvat de toevoeging van nieuwe, veelgevraagde functies die de producti
 *   **Bijlage Ondersteuning (Lokaal):** De mogelijkheid om een beperkt aantal bestanden (bijv. screenshots, logbestanden) toe te voegen aan tickets. De bestanden worden veilig opgeslagen in de `data` map.
 *   **Geavanceerde Data Export:** Uitbreiding van de exportfunctie om lijsten van tickets (bijv. de huidige weergave) te kunnen exporteren naar CSV.
 
-### Lange Termijn (Focus: Uitgebreide Mogelijkheden) - Richting v3.0.0+
+### Lange Termijn (Focus: Uitgebreide Mogelijkheden)
 
 Deze fase omvat meer significante veranderingen die de applicatie naar een hoger niveau tillen.
 
