@@ -63,4 +63,5 @@ De architectuur volgt een typisch webapplicatiemodel:
 7.  Alle belangrijke acties worden gelogd via de audit trail functionaliteit.
 
 Deze architectuur zorgt voor een robuuste, veilige en efficiënte helpdesk-applicatie die voldoet aan de eisen van een lichtgewicht, draagbaar systeem.
+
 ---
