@@ -10,6 +10,7 @@ HESK Lite is opgebouwd uit verschillende, goed gedefinieerde componenten die sam
 ## 1. Python & Flask Backend
 De ruggengraat van HESK Lite is geschreven in Python 3.11 en maakt gebruik van het Flask webframework.
 Flask Webframework: Gekozen vanwege zijn lichtgewicht en "microframework" aard. Flask biedt de flexibiliteit om precies die functionaliteit te implementeren die nodig is, zonder onnodige overhead.
+Waitress WSGI Server: De applicatie wordt niet gedraaid met de ingebouwde ontwikkelserver van Flask, maar met waitress, een productie-grade, pure-Python WSGI-server. Dit zorgt voor een stabielere, efficiëntere en veiligere runtime-omgeving.
 Application Factory Patroon (app/__init__.py): De applicatie wordt geïnitialiseerd via de create_app() functie. Dit patroon verbetert de testbaarheid, maakt configuratiebeheer eenvoudiger en ondersteunt flexibele applicatie-instanties.
 Blueprints (app/routes_*.py, app/auth.py): De applicatielogica is onderverdeeld in logische modules (Blueprints):
 main: Hoofdfunctionaliteit voor ticketoverzicht, aanmaak, weergave en basisacties.
@@ -45,7 +46,7 @@ PyInstaller: Deze tool wordt gebruikt om de hele Python-applicatie, inclusief de
 GitHub Actions (CI/CD): Een geautomatiseerde pipeline zorgt ervoor dat nieuwe versies van de applicatie betrouwbaar worden gebouwd en gedistribueerd, wat het releaseproces stroomlijnt.
 Hoe Componenten Samenwerken
 De architectuur volgt een typisch webapplicatiemodel:
-Een gebruiker opent de .exe, die de Flask-server start en een webbrowser opent naar de inlogpagina.
+Een gebruiker opent de .exe, die de waitress server start om de Flask-applicatie te hosten, en vervolgens automatisch een webbrowser opent naar de inlogpagina.
 Na succesvolle authenticatie (via app/auth.py), wordt een veilige sessie opgezet.
 Gebruikersinteracties in de browser leiden tot HTTP-requests die door de Flask-routes (app/routes_*.py) worden afgehandeld.
 Deze routes interacteren met de database (app/database.py) om gegevens op te halen, op te slaan of bij te werken.
