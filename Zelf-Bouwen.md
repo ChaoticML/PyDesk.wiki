@@ -1,12 +1,3 @@
-Oké, laatste wiki-pagina! Laten we de "Zelf Bouwen" instructies volledig bijwerken met de nieuwe naam **PyDesk** en de laatste aanbevelingen.
-
-Hier is de volledig gecorrigeerde en bijgewerkte versie.
-
----
-
-**Volledig Gecorrigeerd Bestand: Wiki-pagina "Zelf Bouwen"**
-
-```markdown
 # Zelf Bouwen
 
 Deze handleiding beschrijft hoe u **PyDesk** vanuit de broncode kunt bouwen. Dit is de aanbevolen methode voor alle gebruikers, omdat het u in staat stelt een eigen, uniek en veilig hoofdwachtwoord in te stellen. Het is ook de juiste start als u de code wilt inspecteren of bijdragen wilt leveren.
