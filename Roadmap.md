@@ -1,6 +1,6 @@
-## Roadmap HESK Lite
+# Roadmap PyDesk
 
-Dit document schetst de toekomstige richting en geplande ontwikkelingen voor HESK Lite. De roadmap is een dynamisch document en kan worden aangepast op basis van feedback, nieuwe inzichten en prioriteiten. We streven ernaar de kernprincipes van lichtgewicht, gebruiksgemak en veiligheid te allen tijde te handhaven.
+Dit document schetst de toekomstige richting en geplande ontwikkelingen voor **PyDesk**. De roadmap is een dynamisch document en kan worden aangepast op basis van feedback, nieuwe inzichten en prioriteiten. We streven ernaar de kernprincipes van lichtgewicht, gebruiksgemak en veiligheid te allen tijde te handhaven.
 
 ---
 
