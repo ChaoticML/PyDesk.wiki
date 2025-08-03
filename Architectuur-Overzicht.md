@@ -44,7 +44,7 @@ app/printer.py: Verantwoordelijk voor het genereren van printbare ticketinformat
 run.py: Het startpunt van de Flask-applicatie.
 PyInstaller: Deze tool wordt gebruikt om de hele Python-applicatie, inclusief de Python-runtime en alle afhankelijkheden, te bundelen in één enkel uitvoerbaar .exe-bestand voor Windows. Dit realiseert het "zero-install" en "standalone" principe van HESK Lite.
 GitHub Actions (CI/CD): Een geautomatiseerde pipeline zorgt ervoor dat nieuwe versies van de applicatie betrouwbaar worden gebouwd en gedistribueerd, wat het releaseproces stroomlijnt.
-Hoe Componenten Samenwerken
+## 6. Hoe Componenten Samenwerken
 De architectuur volgt een typisch webapplicatiemodel:
 Een gebruiker opent de .exe, die de waitress server start om de Flask-applicatie te hosten, en vervolgens automatisch een webbrowser opent naar de inlogpagina.
 Na succesvolle authenticatie (via app/auth.py), wordt een veilige sessie opgezet.
