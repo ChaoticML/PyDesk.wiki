@@ -62,7 +62,7 @@ Dit is een cruciale stap voor de beveiliging. U genereert nu de cryptografische 
 #### 4. `config/settings.py` Bijwerken
 
 1.  Open het bestand `config/settings.py` in de `Hesk-Lite` map.
-2.  Vervang de placeholder hash (`"pbkdf2:sha256:600000$PASTE_YOUR_GENERATED_HASH_HERE$xxxxxxxxxxxxxxxxxxxxxxxx"`) met de hash die u in de vorige stap hebt gegenereerd. U kunt de gebruikersnaam `"admin"` laten staan of deze wijzigen.
+2.  Vervang de placeholder hash (`"scrypt:32768:8:1$uei4xBji4Z6afAQw$2ef112b5e13e5aad4576149f9533adaa0bcf0aef211ffe99830834915d9c050834664b607ae332108ab3857a4618cdb1ad607f75ed2bf3b20e4e56296b6840f3"`) met de hash die u in de vorige stap hebt gegenereerd. U kunt de gebruikersnaam `"admin"` laten staan of deze wijzigen.
 
     **Voorbeeld `config/settings.py` (met uw gegenereerde hash):**
     ```python
