@@ -2,6 +2,8 @@
 
 Deze handleiding beschrijft hoe u HESK Lite vanuit de broncode kunt bouwen. Dit is handig als u de code wilt inspecteren, bijdragen wilt leveren, of uw eigen `.exe`-bestand wilt genereren met een **aangepast hoofdwachtwoord** voor de authenticatie.
 
+---
+
 ### Vereisten
 
 Voordat u begint, zorg ervoor dat de volgende software is geïnstalleerd op uw systeem:
@@ -10,6 +12,7 @@ Voordat u begint, zorg ervoor dat de volgende software is geïnstalleerd op uw s
 *   **Git:** Download van [git-scm.com](https://git-scm.com/downloads/).
 *   **uv (aanbevolen virtuele omgeving manager):** Download van [uv](https://docs.astral.sh/uv/getting-started/installation/#__tabbed_1_2/).
     (Als alternatief kunt u `pip` en `venv` gebruiken, maar `uv` is een heel stuk vlotter.)
+===
 
 ### Stappenplan
 
@@ -97,6 +100,8 @@ pyinstaller --onefile --windowed --add-data "app;app" --add-data "config;config"
 *   `--add-data "config;config"`: Zorgt ervoor dat de `config` map (met `settings.py`) wordt opgenomen.
 
 Na een succesvolle build vindt u het `.exe`-bestand in de `dist/` map, bijvoorbeeld `Hesk-Lite/dist/run.exe`. U kunt dit bestand hernoemen naar iets als `HeskLite.exe` voor gemak.
+
+---
 
 #### Belangrijke Opmerking over GitHub Actions
 
