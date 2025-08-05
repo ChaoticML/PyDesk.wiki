@@ -2,7 +2,7 @@
 
 Om de stabiliteit, prestaties en betrouwbaarheid van **PyDesk** te garanderen, wordt elke belangrijke versie onderworpen aan een gestandaardiseerde load-test. Dit proces fungeert als een laatste kwaliteitscontrole voordat een nieuwe versie wordt vrijgegeven.
 
-De tests worden uitgevoerd in een gecontroleerde virtuele omgeving, gehost op een Dell PowerEdge R630 server, om een realistische en geïsoleerde testomgeving te simuleren.
+De tests worden meerdere dagen uitgevoerd in een gecontroleerde virtuele omgeving, gehost op een Dell PowerEdge R630 server, om een realistische en geïsoleerde testomgeving te simuleren.
 
 ### Testomgeving
 
