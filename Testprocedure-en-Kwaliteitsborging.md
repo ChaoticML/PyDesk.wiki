@@ -1,121 +1,154 @@
 # Testprocedure en Kwaliteitsborging
 
-Om de stabiliteit, prestaties en betrouwbaarheid van **PyDesk** te garanderen, wordt elke belangrijke versie onderworpen aan een gestandaardiseerde load-test. Dit proces fungeert als een laatste kwaliteitscontrole voordat een nieuwe versie wordt vrijgegeven.
+Om de stabiliteit, prestaties en betrouwbaarheid van **PyDesk** te garanderen, wordt elke belangrijke versie onderworpen aan een realistische, meerdaagse load-test. Dit proces simuleert langdurig gebruik en fungeert als een cruciale kwaliteitscontrole voordat een nieuwe versie wordt vrijgegeven.
 
-De tests worden meerdere dagen uitgevoerd in een gecontroleerde virtuele omgeving, gehost op een Dell PowerEdge R630 server, om een realistische en geïsoleerde testomgeving te simuleren.
+De tests worden uitgevoerd in een gecontroleerde virtuele omgeving, gehost op een Dell PowerEdge R630 server, om een representatieve "balie-pc" omgeving na te bootsen.
 
 ### Testomgeving
 
 *   **Server Hardware:** Dell PowerEdge R630
 *   **Hypervisor:** Proxmox VE
-*   **Gast-VM:** Een schone installatie van Windows 10 en 11 Pro met 4 vCPU's en 8GB RAM.
-*   **Test Script:** Een op maat gemaakt Python-script dat gebruikmaakt van de `requests`-bibliotheek om de applicatie-API te belasten.
+*   **Gast-VM:** Een schone installatie van Windows 10 en 11 Pro, die de doel-werkplek simuleert (bijv. 4 vCPU's, 8GB RAM).
+*   **Testmethode:** De `PyDesk.exe` en een op maat gemaakt Python-testscript draaien gelijktijdig op dezelfde VM om een realistische, lokale gebruikssituatie te simuleren.
 
 ### Load Test Script
 
-Het doel van het script is om in korte tijd een grote hoeveelheid realistische gebruikersacties te simuleren. De primaire focus ligt op het aanmaken van nieuwe tickets, omdat dit de meest voorkomende en database-intensieve operatie is.
+Het doel van het script is niet om de server te overspoelen, maar om het **realistische, dagelijkse gebruik** over een langere periode te simuleren. Het script maakt een configureerbaar aantal tickets aan, netjes verspreid over een werkdag van 8 uur. Dit test zowel de directe prestaties als de stabiliteit op de lange termijn.
 
-**Voorbeeld van een basis-loadtestscript (`load_test.py`):**
+**Het testscript (`load_test.py`):**
 ```python
 import requests
 import random
 import time
+import datetime
+
+# ==============================================================================
+# PyDesk - Realistische Lokale Load Test Script
+# ==============================================================================
 
 # --- Configuratie ---
-BASE_URL = "http://<IP-ADRES-VAN-VM>:5001"  # Vervang door het IP van de VM
-NUM_TICKETS = 200  # Aantal tickets om aan te maken
-SESSION_COOKIE = None # Wordt na de eerste login ingesteld
-
-# Inloggegevens (deze moeten overeenkomen met de gebouwde .exe)
+TARGET_URL = "http://127.0.0.1:5001"
 USERNAME = "admin"
-PASSWORD = "het-wachtwoord-voor-de-build"
+PASSWORD = "het-wachtwoord-voor-de-build" # Wachtwoord van de .exe die je test
+
+TICKETS_PER_DAY = 400  # Aantal tickets om per dag aan te maken
+WORKDAY_HOURS = 8      # Verspreid de tickets over dit aantal uren
+
+# --- Globale Variabelen ---
+SESSION_COOKIE = None
+
+# --- Realistische Testdata ---
+REQUESTER_NAMES = ["Jan de Vries", "Pieter Janssen", "Marieke de Groot", "Karin van Dijk", "Fatima El Amrani"]
+COMMON_ISSUES = [
+    "Kan niet inloggen op de portal",
+    "Printer 'PRN-02' geeft foutmelding 50.4",
+    "Hulp nodig bij installatie van softwarepakket X",
+    "Verbinding met de netwerkschijf (H:) is verbroken",
+    "Wachtwoord reset nodig voor applicatie Y",
+    "Blauw scherm bij opstarten laptop (BSOD)",
+    "Outlook synchroniseert mijn e-mails niet meer"
+]
 
 def login():
-    """Logt in bij de applicatie om een sessie-cookie te krijgen."""
+    """Logt in en slaat de sessie-cookie op. Retourneert True bij succes."""
     global SESSION_COOKIE
     try:
-        login_url = f"{BASE_URL}/auth/login"
+        login_url = f"{TARGET_URL}/auth/login"
         payload = {'username': USERNAME, 'password': PASSWORD}
-        response = requests.post(login_url, data=payload, allow_redirects=False)
+        print("Poging tot inloggen...")
+        response = requests.post(login_url, data=payload, allow_redirects=False, timeout=10)
         
-        if response.status_code == 302: # 302 is een succesvolle redirect na login
+        if response.status_code == 302 and 'session' in response.cookies:
             SESSION_COOKIE = response.cookies.get_dict()
-            print("Succesvol ingelogd.")
+            print("✅ Succesvol ingelogd.")
             return True
         else:
-            print(f"Inloggen mislukt, status code: {response.status_code}")
+            print(f"❌ Inloggen mislukt! Status: {response.status_code}")
             return False
     except requests.exceptions.RequestException as e:
-        print(f"Fout tijdens inloggen: {e}")
+        print(f"❌ Fout tijdens inloggen: {e}")
         return False
 
-def create_ticket(session_cookies):
-    """Maakt één willekeurig ticket aan."""
+def create_ticket():
+    """Maakt één realistisch ticket aan. Probeert opnieuw in te loggen bij sessiefout."""
+    global SESSION_COOKIE
+    if not SESSION_COOKIE:
+        if not login():
+            return False, "Kon niet inloggen"
+
     try:
-        create_url = f"{BASE_URL}/create"
+        create_url = f"{TARGET_URL}/create"
         priorities = ['Laag', 'Gemiddeld', 'Hoog']
         
         ticket_data = {
-            'requester_name': f'Test Gebruiker {random.randint(1, 100)}',
+            'requester_name': random.choice(REQUESTER_NAMES),
             'requester_phone': f'06-{random.randint(10000000, 99999999)}',
-            'requester_email': f'test.{random.randint(1, 1000)}@voorbeeld.nl',
-            'title': f'Automatisch test ticket #{random.randint(1000, 9999)}',
-            'description': 'Dit is een automatisch gegenereerd ticket voor een load-test.',
-            'sensitive_notes': 'Geen gevoelige info in deze test.',
+            'requester_email': f'test.{random.randint(1, 1000)}@pydesk-test.local',
+            'title': random.choice(COMMON_ISSUES),
+            'description': f'Dit is een automatisch gegenereerd ticket.\nDetails: {random.choice(COMMON_ISSUES)}.\nTimestamp: {datetime.datetime.now()}',
+            'sensitive_notes': '',
             'priority': random.choice(priorities)
         }
         
-        response = requests.post(create_url, data=ticket_data, cookies=session_cookies)
+        response = requests.post(create_url, data=ticket_data, cookies=SESSION_COOKIE, timeout=10)
         
-        if response.status_code == 200:
-            return True
+        if response.status_code == 302 and '/ticket/' in response.headers.get('Location', ''):
+            return True, "Ticket succesvol aangemaakt"
+        elif response.status_code == 302 and '/auth/login' in response.headers.get('Location', ''):
+            print("Sessie verlopen, probeer opnieuw in te loggen...")
+            SESSION_COOKIE = None
+            return create_ticket()
         else:
-            print(f"  -> Fout bij aanmaken ticket, status code: {response.status_code}")
-            return False
+            return False, f"Fout bij aanmaken, status: {response.status_code}"
             
     except requests.exceptions.RequestException as e:
-        print(f"  -> Fout bij request: {e}")
-        return False
+        return False, f"Fout bij request: {e}"
+
+def run_daily_test():
+    """Voert de load-test uit voor één dag, verspreid over de geconfigureerde uren."""
+    total_seconds = WORKDAY_HOURS * 3600
+    avg_delay = total_seconds / TICKETS_PER_DAY
+    
+    print(f"\n--- Start van de dagelijkse load-test ---")
+    print(f"Doel: {TICKETS_PER_DAY} tickets in {WORKDAY_HOURS} uur.")
+    print(f"Gemiddelde wachttijd tussen tickets: {avg_delay:.2f} seconden.")
+
+    success_count = 0
+    for i in range(TICKETS_PER_DAY):
+        delay = random.uniform(avg_delay * 0.5, avg_delay * 1.5)
+        print(f"\n({datetime.datetime.now().strftime('%H:%M:%S')}) Wachten voor {delay:.2f}s...")
+        time.sleep(delay)
+        
+        print(f"Ticket {i + 1}/{TICKETS_PER_DAY} aanmaken...")
+        success, message = create_ticket()
+        if success:
+            success_count += 1
+            print(f"  -> ✅ {message}")
+        else:
+            print(f"  -> ❌ {message}")
+            time.sleep(10)
+
+    print("\n--- Einde van de dagelijkse load-test ---")
+    print(f"Totaal succesvol aangemaakt: {success_count}/{TICKETS_PER_DAY}")
 
 if __name__ == "__main__":
-    if login():
-        print(f"Starten met het aanmaken van {NUM_TICKETS} tickets...")
-        success_count = 0
-        start_time = time.time()
-        
-        for i in range(NUM_TICKETS):
-            print(f"Ticket {i + 1}/{NUM_TICKETS} aanmaken...")
-            if create_ticket(SESSION_COOKIE):
-                success_count += 1
-            time.sleep(0.1) # Kleine pauze om de server niet te DDOS'en
-            
-        end_time = time.time()
-        duration = end_time - start_time
-        
-        print("\n--- Test Voltooid ---")
-        print(f"Succesvol aangemaakt: {success_count}/{NUM_TICKETS}")
-        print(f"Totale duur: {duration:.2f} seconden")
-        if NUM_TICKETS > 0:
-            print(f"Gemiddelde tijd per ticket: {(duration/NUM_TICKETS)*1000:.2f} ms")
+    run_daily_test()
 ```
 
 ### Stappenplan van de Test
 
-1.  **Voorbereiding VM:** Een schone VM wordt opgestart om ervoor te zorgen dat er geen conflicterende software of processen zijn.
-2.  **Bouw de Applicatie:** De laatste versie van de `optimizations` branch wordt gebouwd tot een `PyDesk.exe` bestand, volgens de instructies in de "[Zelf Bouwen](Zelf-Bouwen)" handleiding.
-3.  **Start de Applicatie op de VM:** De `PyDesk.exe` wordt naar de VM gekopieerd en gestart. Het IP-adres van de VM wordt genoteerd.
-4.  **Voer het Test Script uit:** Vanaf de hostmachine (of een andere VM in hetzelfde netwerk) wordt het `load_test.py` script uitgevoerd, gericht op het IP-adres van de gast-VM.
-5.  **Monitoring:** Tijdens de test worden de prestaties van de gast-VM gemonitord via de Hypervisor-console en Windows Taakbeheer. De focus ligt op CPU-gebruik, geheugengebruik en eventuele fouten in de server-console.
+1.  **Voorbereiding VM:** Een schone Windows VM wordt opgestart.
+2.  **Bouw de Applicatie:** De te testen versie van de code wordt gebouwd tot een `PyDesk.exe` bestand, volgens de instructies in de "[Zelf Bouwen](Zelf-Bouwen)" handleiding.
+3.  **Deploy op VM:**
+    *   De `PyDesk.exe` wordt naar de VM gekopieerd en gestart.
+    *   Python en de `requests` bibliotheek worden op de VM geïnstalleerd.
+    *   Het `load_test.py` script wordt naar de VM gekopieerd en geconfigureerd met het juiste wachtwoord.
+4.  **Voer de Test uit:** Op de VM wordt het `load_test.py` script gestart in een aparte terminal. Dit proces wordt gedurende 3-4 opeenvolgende dagen herhaald.
+5.  **Monitoring & Analyse:** Na de testperiode wordt de applicatie geanalyseerd:
+    *   **Responsiviteit:** Hoe snel laden de ticketlijsten met ~1200-1600 tickets? Werken filteren en sorteren nog steeds vlot?
+    *   **Systeemprestaties:** Het CPU- en geheugengebruik van `PyDesk.exe` wordt gecontroleerd in Taakbeheer. Is het stabiel gebleven of is er sprake van een "memory leak"?
+    *   **Data-integriteit:** De `tickets.db` wordt gecontroleerd om te bevestigen dat alle data correct is weggeschreven.
 
-### Succescriteria
-
-De test wordt als succesvol beschouwd als aan de volgende criteria is voldaan:
-
-*   **Applicatiestabiliteit:** De `PyDesk.exe` applicatie crasht niet tijdens of na de test.
-*   **Systeemprestaties:** Het CPU- en geheugengebruik van de VM blijven binnen acceptabele grenzen en keren na de test terug naar een normaal niveau.
-*   **Responsiviteit:** Alle requests worden succesvol verwerkt (d.w.z. `success_count` is gelijk aan `NUM_TICKETS`). De gemiddelde tijd per ticket blijft laag.
-*   **Data-integriteit:** Een handmatige controle van de `tickets.db` op de VM bevestigt dat alle 200 tickets correct en zonder corrupte data zijn weggeschreven.
-
-Dit rigoureuze testproces fungeert als een laatste kwaliteitscontrole en geeft het vertrouwen om de geteste code te mergen naar de `main` branch en een nieuwe, stabiele release te publiceren.
+Dit rigoureuze, realistische testproces geeft het vertrouwen om de geteste code te mergen naar de `main` branch en een nieuwe, stabiele release te publiceren.
 
 ---
