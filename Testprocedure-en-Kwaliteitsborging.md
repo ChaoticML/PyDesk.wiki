@@ -22,7 +22,7 @@ import random
 import time
 import datetime
 import logging
-import re # Nieuwe import voor reguliere expressies
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ==============================================================================
