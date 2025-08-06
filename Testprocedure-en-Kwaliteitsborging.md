@@ -25,7 +25,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ==============================================================================
-# PyDesk - Geoptimaliseerd Realistisch Lokaal Load Test Script
+# PyDesk - Realistisch Lokaal Load Test Script
 # ==============================================================================
 
 # --- Configuratie ---
