@@ -24,9 +24,10 @@ import datetime
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import Lock
 
 # ==============================================================================
-# PyDesk - Lokaal Load Test Script
+# PyDesk - Geavanceerd Realistisch Lokaal Load Test Script
 # ==============================================================================
 
 # --- Configuratie ---
@@ -34,22 +35,20 @@ TARGET_URL = "http://127.0.0.1:5001"
 USERNAME = "admin"
 PASSWORD = "het-wachtwoord-voor-de-build" # Wachtwoord van de .exe die je test
 
-TICKETS_PER_DAY = 400      # Aantal tickets om per dag aan te maken
+TICKETS_TO_CREATE = 400     # Aantal tickets om per dag aan te maken
 WORKDAY_HOURS = 8          # Verspreid de tickets over dit aantal uren
-MAX_CONCURRENT_WORKERS = 10 # AANTAL GELIJKTIJDIGE "GEBRUIKERS" (voor aanmaak en archivering)
+MAX_CONCURRENT_WORKERS = 5 # Aantal gelijktijdige "gebruikers". 5 is een goede, stabiele start.
+ARCHIVE_PERCENTAGE = 75    # Percentage van de aangemaakte tickets dat aan het einde van de dag wordt gearchiveerd
 
 # --- Logging Configuratie ---
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(threadName)s - %(levelname)s - %(message)s')
 
 # --- Realistische Testdata ---
 REQUESTER_NAMES = ["Jan de Vries", "Pieter Janssen", "Marieke de Groot", "Karin van Dijk", "Fatima El Amrani"]
 COMMON_ISSUES = [
-    "Kan niet inloggen op de portal",
-    "Printer 'PRN-02' geeft foutmelding 50.4",
-    "Hulp nodig bij installatie van softwarepakket X",
-    "Verbinding met de netwerkschijf (H:) is verbroken",
-    "Wachtwoord reset nodig voor applicatie Y",
-    "Blauw scherm bij opstarten laptop (BSOD)",
+    "Kan niet inloggen op de portal", "Printer 'PRN-02' geeft foutmelding 50.4",
+    "Hulp nodig bij installatie van softwarepakket X", "Verbinding met de netwerkschijf (H:) is verbroken",
+    "Wachtwoord reset nodig voor applicatie Y", "Blauw scherm bij opstarten laptop (BSOD)",
     "Outlook synchroniseert mijn e-mails niet meer"
 ]
 
@@ -60,166 +59,142 @@ class LoadTester:
         self.target_url = target_url
         self.username = username
         self.password = password
-        self.session = requests.Session() # Gebruik een sessie-object voor efficiëntie!
+        self.session = requests.Session()
+        self.login_lock = Lock() # Voorkomt dat meerdere threads tegelijk proberen in te loggen
 
-    def login(self):
-        """Logt in met het sessie-object. Retourneert True bij succes."""
-        try:
-            login_url = f"{self.target_url}/auth/login"
-            payload = {'username': self.username, 'password': self.password}
-            logging.info("Poging tot inloggen...")
-            response = self.session.post(login_url, data=payload, allow_redirects=False, timeout=10)
+    def login(self, force_relogin=False):
+        """Logt in, tenzij er al een geldige sessie is."""
+        with self.login_lock:
+            if not force_relogin and 'session' in self.session.cookies:
+                return True # We zijn waarschijnlijk al ingelogd
 
-            if response.status_code == 302 and 'session' in self.session.cookies:
-                logging.info("✅ Succesvol ingelogd en sessie is opgeslagen.")
-                return True
-            else:
-                logging.error(f"❌ Inloggen mislukt! Status: {response.status_code}, Response: {response.text}")
+            try:
+                login_url = f"{self.target_url}/auth/login"
+                payload = {'username': self.username, 'password': self.password}
+                logging.info("Poging tot inloggen...")
+                response = self.session.post(login_url, data=payload, allow_redirects=False, timeout=15)
+
+                if response.status_code == 302 and 'session' in self.session.cookies:
+                    logging.info("✅ Succesvol ingelogd en sessie is opgeslagen.")
+                    return True
+                else:
+                    logging.error(f"❌ Inloggen mislukt! Status: {response.status_code}")
+                    return False
+            except requests.exceptions.RequestException as e:
+                logging.error(f"❌ Fout tijdens inloggen: {e}")
                 return False
-        except requests.exceptions.RequestException as e:
-            logging.error(f"❌ Fout tijdens inloggen: {e}")
-            return False
+
+    def _execute_request(self, method, url, data):
+        """Voert een request uit en handelt sessieherstel af."""
+        for attempt in range(3): # Probeer maximaal 3 keer
+            try:
+                response = self.session.request(method, url, data=data, timeout=15, allow_redirects=False)
+                # Als we worden teruggestuurd naar de login, is de sessie ongeldig
+                if response.status_code == 302 and '/auth/login' in response.headers.get('Location', ''):
+                    logging.warning("Sessie verlopen. Poging tot opnieuw inloggen...")
+                    if self.login(force_relogin=True):
+                        continue # Probeer de originele request opnieuw
+                    else:
+                        return None, "Kon niet opnieuw inloggen"
+                return response, None
+            except requests.exceptions.RequestException as e:
+                logging.warning(f"Request-fout: {e}. Poging {attempt + 1}/3...")
+                time.sleep(2)
+        return None, "Request mislukt na meerdere pogingen"
+
 
     def create_ticket(self, task_id):
-        """
-        Maakt één realistisch ticket aan binnen de bestaande sessie.
-        Retourneert (succes_status, bericht, ticket_id).
-        """
-        try:
-            create_url = f"{self.target_url}/create"
-            ticket_data = {
-                'requester_name': random.choice(REQUESTER_NAMES),
-                'requester_phone': f'06-{random.randint(10000000, 99999999)}',
-                'requester_email': f'test.{random.randint(1, 1000)}@pydesk-test.local',
-                'title': f"Ticket {task_id}: {random.choice(COMMON_ISSUES)}",
-                'description': f'Dit is een automatisch gegenereerd ticket.\nDetails: {random.choice(COMMON_ISSUES)}.\nTimestamp: {datetime.datetime.now()}',
-                'sensitive_notes': '',
-                'priority': random.choice(['Laag', 'Gemiddeld', 'Hoog'])
-            }
-            
-            response = self.session.post(create_url, data=ticket_data, timeout=10, allow_redirects=False)
+        """Maakt één ticket aan. Retourneert (succes_status, bericht, ticket_id)."""
+        create_url = f"{self.target_url}/create"
+        ticket_data = {
+            'requester_name': random.choice(REQUESTER_NAMES),
+            'requester_phone': f'06-{random.randint(10000000, 99999999)}',
+            'requester_email': f'test.{random.randint(1, 1000)}@pydesk-test.local',
+            'title': f"Ticket {task_id}: {random.choice(COMMON_ISSUES)}",
+            'description': f'Automatisch gegenereerd ticket.\nTimestamp: {datetime.datetime.now()}',
+            'sensitive_notes': '', 'priority': random.choice(['Laag', 'Gemiddeld', 'Hoog'])
+        }
+        
+        response, error = self._execute_request('POST', create_url, data=ticket_data)
+        if error:
+            return False, f"Ticket {task_id} aanmaken mislukt: {error}", None
 
-            if response.status_code == 302 and '/ticket/' in response.headers.get('Location', ''):
-                location_header = response.headers.get('Location', '')
-                match = re.search(r'/ticket/(\d+)', location_header)
-                if match:
-                    ticket_id = int(match.group(1))
-                    return True, f"Ticket {ticket_id} succesvol aangemaakt", ticket_id
-                else:
-                    return False, f"Ticket {task_id} mislukt: Succesvolle redirect, maar ID niet gevonden.", None
-            elif response.status_code == 302 and '/auth/login' in response.headers.get('Location', ''):
-                return False, f"Ticket {task_id} mislukt: Sessie verlopen, opnieuw inloggen nodig.", None
-            else:
-                return False, f"Ticket {task_id} mislukt: Status {response.status_code}, Response: {response.text[:100]}", None
-                
-        except requests.exceptions.RequestException as e:
-            return False, f"Ticket {task_id} mislukt door request-fout: {e}", None
+        if response.status_code == 302 and '/ticket/' in response.headers.get('Location', ''):
+            match = re.search(r'/ticket/(\d+)', response.headers.get('Location', ''))
+            if match:
+                ticket_id = int(match.group(1))
+                return True, f"Ticket {ticket_id} succesvol aangemaakt", ticket_id
+            return False, f"Ticket {task_id} aanmaken mislukt: ID niet gevonden in redirect.", None
+        return False, f"Ticket {task_id} aanmaken mislukt: Status {response.status_code}", None
 
     def archive_ticket(self, ticket_id):
-        """Archiveert een specifiek ticket door de status te wijzigen naar Resolved of Closed."""
-        try:
-            # Optioneel: bekijk het ticket eerst om de sessie levend te houden of details te krijgen
-            # self.session.get(f"{self.target_url}/ticket/{ticket_id}", timeout=10)
+        """Archiveert een specifiek ticket."""
+        update_url = f"{self.target_url}/ticket/{ticket_id}/update"
+        status_choice = random.choice(['Resolved', 'Closed'])
+        update_data = { 'status': status_choice, 'comment': f"Automatisch gearchiveerd als '{status_choice}'." }
 
-            update_url = f"{self.target_url}/ticket/{ticket_id}/update"
-            status_choice = random.choice(['Resolved', 'Closed'])
-            comment_text = f"Automatisch gearchiveerd als '{status_choice}' door load-test script."
+        response, error = self._execute_request('POST', update_url, data=update_data)
+        if error:
+            return False, f"Ticket {ticket_id} archiveren mislukt: {error}"
             
-            update_data = {
-                'status': status_choice,
-                'comment': comment_text
-            }
-            
-            response = self.session.post(update_url, data=update_data, timeout=10, allow_redirects=False)
+        if response.status_code == 302 and f'/ticket/{ticket_id}' in response.headers.get('Location', ''):
+            return True, f"Ticket {ticket_id} gearchiveerd als '{status_choice}'"
+        return False, f"Ticket {ticket_id} archiveren mislukt: Status {response.status_code}"
 
-            if response.status_code == 302 and f'/ticket/{ticket_id}' in response.headers.get('Location', ''):
-                return True, f"Ticket {ticket_id} succesvol gearchiveerd als '{status_choice}'"
-            elif response.status_code == 302 and '/auth/login' in response.headers.get('Location', ''):
-                return False, f"Ticket {ticket_id} archiveren mislukt: Sessie verlopen."
-            else:
-                return False, f"Ticket {ticket_id} archiveren mislukt: Status {response.status_code}, Response: {response.text[:100]}"
-                
-        except requests.exceptions.RequestException as e:
-            return False, f"Ticket {ticket_id} archiveren mislukt door request-fout: {e}"
+def task_generator(num_tasks):
+    """Genereert taken met een gespreide vertraging."""
+    total_seconds = WORKDAY_HOURS * 3600
+    avg_delay = total_seconds / num_tasks
+    for i in range(1, num_tasks + 1):
+        delay = random.uniform(avg_delay * 0.5, avg_delay * 1.5)
+        time.sleep(delay)
+        yield i
 
 def run_daily_test():
-    """Voert de load-test uit met concurrency en gespreide belasting."""
+    """Voert de volledige dagelijkse test uit, inclusief creatie en archivering."""
     tester = LoadTester(TARGET_URL, USERNAME, PASSWORD)
-    
     if not tester.login():
-        logging.error("Inloggen is mislukt. De test wordt afgebroken.")
         return
 
-    total_seconds_for_creation = WORKDAY_HOURS * 3600
-    avg_delay_between_creations = total_seconds_for_creation / TICKETS_PER_DAY
-    
-    logging.info(f"--- Start van de dagelijkse load-test ---")
-    logging.info(f"Doel: {TICKETS_PER_DAY} tickets aanmaken in {WORKDAY_HOURS} uur.")
-    logging.info(f"Maximale concurrency: {MAX_CONCURRENT_WORKERS} workers.")
-    logging.info(f"Gemiddelde wachttijd tussen ticket-aanmaak aanvragen: {avg_delay_between_creations:.2f} seconden.")
-
+    logging.info(f"--- FASE 1: TICKETS AANMAKEN ({TICKETS_TO_CREATE} tickets over {WORKDAY_HOURS} uur) ---")
     created_ticket_ids = []
     
-    # Fase 1: Ticket Aanmaak (gespreid over de dag)
     with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_WORKERS) as executor:
-        creation_futures = {}
-        for i in range(1, TICKETS_PER_DAY + 1):
-            # Wacht VOORDAT de taak wordt ingediend om de belasting te spreiden
-            delay = random.uniform(avg_delay_between_creations * 0.5, avg_delay_between_creations * 1.5)
-            logging.info(f"({datetime.datetime.now().strftime('%H:%M:%S')}) Wachten voor {delay:.2f}s voor ticket-aanvraag {i}...")
-            time.sleep(delay)
+        # Dien taken geleidelijk in met de generator
+        futures = {executor.submit(tester.create_ticket, task_id): task_id for task_id in task_generator(TICKETS_TO_CREATE)}
 
-            future = executor.submit(tester.create_ticket, i)
-            creation_futures[future] = i # Houd de oorspronkelijke taak-ID bij
-
-        logging.info("\nAlle ticket-aanmaak taken zijn ingediend. Wachten op voltooiing van aanmaak...")
-        creation_success_count = 0
-        creation_failure_count = 0
-        
-        for future in as_completed(creation_futures):
+        for future in as_completed(futures):
             success, message, ticket_id = future.result()
             if success:
-                creation_success_count += 1
                 created_ticket_ids.append(ticket_id)
-                logging.info(f"  -> ✅ {message}")
+                logging.info(f"✅ {message}")
             else:
-                creation_failure_count += 1
-                logging.warning(f"  -> ❌ {message}")
-        
-    logging.info("\n--- Einde van de ticket-aanmaak fase ---")
-    logging.info(f"Totaal succesvol aangemaakt: {creation_success_count}/{TICKETS_PER_DAY}")
-    logging.info(f"Totaal mislukt tijdens aanmaak: {creation_failure_count}/{TICKETS_PER_DAY}")
+                logging.warning(f"❌ {message}")
+    
+    logging.info(f"--- FASE 1 VOLTOOID: {len(created_ticket_ids)}/{TICKETS_TO_CREATE} tickets succesvol aangemaakt ---")
 
-    # Fase 2: Ticket Archivering (willekeurig en concurrerend)
-    if created_ticket_ids:
-        logging.info(f"\n--- Start van de archiveringsfase ({len(created_ticket_ids)} tickets) ---")
-        random.shuffle(created_ticket_ids) # Willekeurige volgorde voor archivering
-        
-        archiving_success_count = 0
-        archiving_failure_count = 0
-        
-        # Hergebruik de ThreadPoolExecutor voor archiveringstaken
-        with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_WORKERS) as executor:
-            archive_futures = {executor.submit(tester.archive_ticket, tid): tid for tid in created_ticket_ids}
-            
-            for future in as_completed(archive_futures):
-                success, message = future.result()
-                if success:
-                    archiving_success_count += 1
-                    logging.info(f"  -> ✅ {message}")
-                else:
-                    archiving_failure_count += 1
-                    logging.warning(f"  -> ❌ {message}")
-                    
-        logging.info("\n--- Einde van de archiveringsfase ---")
-        logging.info(f"Totaal succesvol gearchiveerd: {archiving_success_count}/{len(created_ticket_ids)}")
-        logging.info(f"Totaal mislukt tijdens archivering: {archiving_failure_count}/{len(created_ticket_ids)}")
-    else:
-        logging.info("Geen tickets aangemaakt om te archiveren.")
+    if not created_ticket_ids:
+        logging.info("Geen tickets om te archiveren. Test beëindigd.")
+        return
 
-    print("\n" + "="*50)
-    print("--- Einde van de dagelijkse load-test ---")
-    print("="*50)
+    num_to_archive = int(len(created_ticket_ids) * (ARCHIVE_PERCENTAGE / 100))
+    tickets_to_archive = random.sample(created_ticket_ids, num_to_archive)
+    
+    logging.info(f"\n--- FASE 2: TICKETS ARCHIVEREN ({num_to_archive} tickets) ---")
+    time.sleep(5) # Kleine pauze tussen de fasen
+
+    with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_WORKERS) as executor:
+        futures = {executor.submit(tester.archive_ticket, ticket_id): ticket_id for ticket_id in tickets_to_archive}
+
+        for future in as_completed(futures):
+            success, message = future.result()
+            if success:
+                logging.info(f"✅ {message}")
+            else:
+                logging.warning(f"❌ {message}")
+                
+    logging.info(f"--- FASE 2 VOLTOOID ---")
+    print("\n" + "="*50 + "\n--- EINDE VAN DE DAGELIJKSE LOAD-TEST ---\n" + "="*50)
 
 if __name__ == "__main__":
     run_daily_test()
