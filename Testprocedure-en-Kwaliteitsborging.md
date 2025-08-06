@@ -21,9 +21,11 @@ import requests
 import random
 import time
 import datetime
+import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ==============================================================================
-# PyDesk - Realistische Lokale Load Test Script
+# PyDesk - Geoptimaliseerd Realistisch Lokaal Load Test Script
 # ==============================================================================
 
 # --- Configuratie ---
@@ -31,11 +33,12 @@ TARGET_URL = "http://127.0.0.1:5001"
 USERNAME = "admin"
 PASSWORD = "het-wachtwoord-voor-de-build" # Wachtwoord van de .exe die je test
 
-TICKETS_PER_DAY = 400  # Aantal tickets om per dag aan te maken
-WORKDAY_HOURS = 8      # Verspreid de tickets over dit aantal uren
+TICKETS_PER_DAY = 400      # Aantal tickets om per dag aan te maken
+WORKDAY_HOURS = 8          # Verspreid de tickets over dit aantal uren
+MAX_CONCURRENT_WORKERS = 10 # Hoeveelheid Werkers
 
-# --- Globale Variabelen ---
-SESSION_COOKIE = None
+# --- Logging Configuratie ---
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 # --- Realistische Testdata ---
 REQUESTER_NAMES = ["Jan de Vries", "Pieter Janssen", "Marieke de Groot", "Karin van Dijk", "Fatima El Amrani"]
@@ -49,87 +52,101 @@ COMMON_ISSUES = [
     "Outlook synchroniseert mijn e-mails niet meer"
 ]
 
-def login():
-    """Logt in en slaat de sessie-cookie op. Retourneert True bij succes."""
-    global SESSION_COOKIE
-    try:
-        login_url = f"{TARGET_URL}/auth/login"
-        payload = {'username': USERNAME, 'password': PASSWORD}
-        print("Poging tot inloggen...")
-        response = requests.post(login_url, data=payload, allow_redirects=False, timeout=10)
-        
-        if response.status_code == 302 and 'session' in response.cookies:
-            SESSION_COOKIE = response.cookies.get_dict()
-            print("✅ Succesvol ingelogd.")
-            return True
-        else:
-            print(f"❌ Inloggen mislukt! Status: {response.status_code}")
+class LoadTester:
+    """Beheert de sessie en de logica voor het aanmaken van tickets."""
+
+    def __init__(self, target_url, username, password):
+        self.target_url = target_url
+        self.username = username
+        self.password = password
+        self.session = requests.Session() # Gebruik een sessie-object voor efficiëntie!
+
+    def login(self):
+        """Logt in met het sessie-object. Retourneert True bij succes."""
+        try:
+            login_url = f"{self.target_url}/auth/login"
+            payload = {'username': self.username, 'password': self.password}
+            logging.info("Poging tot inloggen...")
+            response = self.session.post(login_url, data=payload, allow_redirects=False, timeout=10)
+
+            if response.status_code == 302 and 'session' in self.session.cookies:
+                logging.info("✅ Succesvol ingelogd en sessie is opgeslagen.")
+                return True
+            else:
+                logging.error(f"❌ Inloggen mislukt! Status: {response.status_code}, Response: {response.text}")
+                return False
+        except requests.exceptions.RequestException as e:
+            logging.error(f"❌ Fout tijdens inloggen: {e}")
             return False
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Fout tijdens inloggen: {e}")
-        return False
 
-def create_ticket():
-    """Maakt één realistisch ticket aan. Probeert opnieuw in te loggen bij sessiefout."""
-    global SESSION_COOKIE
-    if not SESSION_COOKIE:
-        if not login():
-            return False, "Kon niet inloggen"
-
-    try:
-        create_url = f"{TARGET_URL}/create"
-        priorities = ['Laag', 'Gemiddeld', 'Hoog']
-        
-        ticket_data = {
-            'requester_name': random.choice(REQUESTER_NAMES),
-            'requester_phone': f'06-{random.randint(10000000, 99999999)}',
-            'requester_email': f'test.{random.randint(1, 1000)}@pydesk-test.local',
-            'title': random.choice(COMMON_ISSUES),
-            'description': f'Dit is een automatisch gegenereerd ticket.\nDetails: {random.choice(COMMON_ISSUES)}.\nTimestamp: {datetime.datetime.now()}',
-            'sensitive_notes': '',
-            'priority': random.choice(priorities)
-        }
-        
-        response = requests.post(create_url, data=ticket_data, cookies=SESSION_COOKIE, timeout=10)
-        
-        if response.status_code == 302 and '/ticket/' in response.headers.get('Location', ''):
-            return True, "Ticket succesvol aangemaakt"
-        elif response.status_code == 302 and '/auth/login' in response.headers.get('Location', ''):
-            print("Sessie verlopen, probeer opnieuw in te loggen...")
-            SESSION_COOKIE = None
-            return create_ticket()
-        else:
-            return False, f"Fout bij aanmaken, status: {response.status_code}"
+    def create_ticket(self, ticket_id):
+        """Maakt één realistisch ticket aan binnen de bestaande sessie."""
+        try:
+            create_url = f"{self.target_url}/create"
+            ticket_data = {
+                'requester_name': random.choice(REQUESTER_NAMES),
+                'requester_phone': f'06-{random.randint(10000000, 99999999)}',
+                'requester_email': f'test.{random.randint(1, 1000)}@pydesk-test.local',
+                'title': f"Ticket #{ticket_id}: {random.choice(COMMON_ISSUES)}",
+                'description': f'Dit is een automatisch gegenereerd ticket.\nDetails: {random.choice(COMMON_ISSUES)}.\nTimestamp: {datetime.datetime.now()}',
+                'sensitive_notes': '',
+                'priority': random.choice(['Laag', 'Gemiddeld', 'Hoog'])
+            }
             
-    except requests.exceptions.RequestException as e:
-        return False, f"Fout bij request: {e}"
+            response = self.session.post(create_url, data=ticket_data, timeout=10, allow_redirects=False)
+
+            if response.status_code == 302 and '/ticket/' in response.headers.get('Location', ''):
+                return True, f"Ticket {ticket_id} succesvol aangemaakt"
+            elif response.status_code == 302 and '/auth/login' in response.headers.get('Location', ''):
+                return False, f"Ticket {ticket_id} mislukt: Sessie verlopen."
+            else:
+                return False, f"Ticket {ticket_id} mislukt: Status {response.status_code}, Response: {response.text[:100]}"
+                
+        except requests.exceptions.RequestException as e:
+            return False, f"Ticket {ticket_id} mislukt door request-fout: {e}"
 
 def run_daily_test():
-    """Voert de load-test uit voor één dag, verspreid over de geconfigureerde uren."""
-    total_seconds = WORKDAY_HOURS * 3600
-    avg_delay = total_seconds / TICKETS_PER_DAY
+    """Voert de load-test uit met concurrency om de belasting beter te simuleren."""
+    tester = LoadTester(TARGET_URL, USERNAME, PASSWORD)
     
-    print(f"\n--- Start van de dagelijkse load-test ---")
-    print(f"Doel: {TICKETS_PER_DAY} tickets in {WORKDAY_HOURS} uur.")
-    print(f"Gemiddelde wachttijd tussen tickets: {avg_delay:.2f} seconden.")
+    if not tester.login():
+        logging.error("Inloggen is mislukt. De test wordt afgebroken.")
+        return
 
+    total_seconds = WORKDAY_HOURS * 3600
+    # De gemiddelde vertraging bepaalt hoe snel nieuwe taken aan de pool worden toegevoegd.
+    avg_delay_between_tasks = total_seconds / TICKETS_PER_DAY
+    
+    logging.info(f"--- Start van de dagelijkse load-test ---")
+    logging.info(f"Doel: {TICKETS_PER_DAY} tickets in {WORKDAY_HOURS} uur.")
+    logging.info(f"Maximale concurrency: {MAX_CONCURRENT_WORKERS} workers.")
+    
     success_count = 0
-    for i in range(TICKETS_PER_DAY):
-        delay = random.uniform(avg_delay * 0.5, avg_delay * 1.5)
-        print(f"\n({datetime.datetime.now().strftime('%H:%M:%S')}) Wachten voor {delay:.2f}s...")
-        time.sleep(delay)
+    failure_count = 0
+    
+    # Gebruik een ThreadPoolExecutor om taken concurrent uit te voeren
+    with ThreadPoolExecutor(max_workers=MAX_CONCURRENT_WORKERS) as executor:
+        futures = {executor.submit(tester.create_ticket, i): i for i in range(1, TICKETS_PER_DAY + 1)}
         
-        print(f"Ticket {i + 1}/{TICKETS_PER_DAY} aanmaken...")
-        success, message = create_ticket()
-        if success:
-            success_count += 1
-            print(f"  -> ✅ {message}")
-        else:
-            print(f"  -> ❌ {message}")
-            time.sleep(10)
+        for future in as_completed(futures):
+            success, message = future.result()
+            if success:
+                success_count += 1
+                logging.info(f"  -> ✅ {message}")
+            else:
+                failure_count += 1
+                logging.warning(f"  -> ❌ {message}")
+            
+            # Wacht een korte, willekeurige tijd om de stroom van nieuwe tickets te simuleren.
+            # Dit is niet strikt noodzakelijk, maar kan de test spreiden.
+            time.sleep(random.uniform(avg_delay_between_tasks * 0.5, avg_delay_between_tasks * 1.5))
 
-    print("\n--- Einde van de dagelijkse load-test ---")
+
+    print("\n" + "="*50)
+    print("--- Einde van de dagelijkse load-test ---")
     print(f"Totaal succesvol aangemaakt: {success_count}/{TICKETS_PER_DAY}")
+    print(f"Totaal mislukt:              {failure_count}/{TICKETS_PER_DAY}")
+    print("="*50)
 
 if __name__ == "__main__":
     run_daily_test()
