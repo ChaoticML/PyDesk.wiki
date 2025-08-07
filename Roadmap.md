@@ -1,28 +1,71 @@
-# Roadmap PyDesk
+# Roadmap PyDesk - Geoptimaliseerde Versie
 
-Dit document schetst de toekomstige richting en geplande ontwikkelingen voor **PyDesk**. De roadmap is een dynamisch document en kan worden aangepast op basis van feedback, nieuwe inzichten en prioriteiten. We streven ernaar de kernprincipes van lichtgewicht, gebruiksgemak en veiligheid te allen tijde te handhaven.
+Dit document schetst de toekomstige richting en geplande ontwikkelingen voor **PyDesk**, met focus op verbeterde veiligheid, prestaties en onderhoudbaarheid. De roadmap is een dynamisch document dat kan worden aangepast op basis van feedback en prioriteiten.
+
+---
+
+## Korte Termijn (Focus: Veiligheid & Stabiliteit)
+
+### 1. **Verbeterde Sessiebeveiliging**
+- **Beschrijving:** Verwijder het hoofdwachtwoord uit de sessie en gebruik alleen wachtwoordhashes voor authenticatie.
+- **Waarom:** Verhoogt veiligheid door gevoelige informatie niet langer in de sessie op te slaan.
+- **Prioriteit:** Hoog
+
+### 2. **Geïntegreerde Logging naar Bestand**
+- **Beschrijving:** Implementeer centrale logging die alle applicatieactiviteiten logt naar een bestand (bijv. `logs/app.log`).
+- **Waarom:** Verbeterd debugging en audittrail voor productieomgevingen.
+- **Prioriteit:** Hoog
+
+### 3. **Verbeterde Foutafhandeling in Database**
+- **Beschrijving:** Log alle databasefouten met details in plaats van `try...except pass`.
+- **Waarom:** Verbeterd foutopsporing en betrouwbaarheid.
+- **Prioriteit:** Hoog
+
+### 4. **Caching voor Rapportages**
+- **Beschrijving:** Implementeer eenvoudige cache mechanisme voor grafieken om prestaties te verbeteren.
+- **Waarom:** Vermindert CPU-belasting bij herhaalde rapportageaanvragen.
+- **Prioriteit:** Middel
 
 ---
 
-### Korte Termijn (Focus: Verfijning & Directe Bruikbaarheid)
+## Middellange Termijn (Focus: Functionele Uitbreiding & Testbaarheid)
 
-*   **Wachtwoord Wijzigen Functionaliteit:** Een veilige manier voor de gebruiker om het hoofdwachtwoord te wijzigen vanuit de applicatie-interface. Dit omvat het opnieuw versleutelen van alle gevoelige notities met de nieuwe sleutel.
-*   **Verbeterde Filteropties voor Geschiedenis:** De geschiedenisweergave van tickets doorzoekbaar en filterbaar maken (bijv. op "alleen reacties" of "alleen statuswijzigingen") voor snellere analyse.
-*   **Data Export (Basis):** Een eerste versie van een exportfunctie, bijvoorbeeld de mogelijkheid om een enkele ticketgeschiedenis als `.txt` of `.pdf` te exporteren.
+### 5. **Testbare Codestructuur**
+- **Beschrijving:** Refactor code om unit tests mogelijk te maken zonder volledige Flask-applicatie.
+- **Waarom:** Verhoogt kwaliteit en betrouwbaarheid van toekomstige uitbreidingen.
+- **Prioriteit:** Middel
 
-### Middellange Termijn (Focus: Functionele Uitbreiding)
+### 6. **Configuratie via Environment Variabelen**
+- **Beschrijving:** Maak configuraties (zoals `ENCRYPTION_SALT`) beschikbaar via environment variabelen of een apart bestand.
+- **Waarom:** Verbeterde beveiliging en flexibiliteit bij distributie.
+- **Prioriteit:** Middel
 
-Deze fase omvat de toevoeging van nieuwe, veelgevraagde functies die de productiviteit aanzienlijk uitbreiden.
-
-*   **Rich Text Editor (WYSIWYG):** Implementatie van een eenvoudige Rich Text Editor voor ticketbeschrijvingen, reacties en kennisbankartikelen om opmaak toegankelijker te maken voor niet-technische gebruikers.
-*   **Bijlage Ondersteuning (Lokaal):** De mogelijkheid om een beperkt aantal bestanden (bijv. screenshots, logbestanden) toe te voegen aan tickets. De bestanden worden veilig opgeslagen in de `data` map.
-*   **Geavanceerde Data Export:** Uitbreiding van de exportfunctie om lijsten van tickets (bijv. de huidige weergave) te kunnen exporteren naar CSV.
-
-### Lange Termijn (Focus: Uitgebreide Mogelijkheden)
-
-Deze fase omvat meer significante veranderingen die de applicatie naar een hoger niveau tillen.
-
-*   **Meerdere Gebruikers & Rolbeheer (Optioneel):** Onderzoek naar de implementatie van een robuuster gebruikersbeheersysteem, waardoor meerdere personen met verschillende rollen (bijv. admin, agent) de applicatie kunnen gebruiken. Dit is een significante architecturale wijziging die zorgvuldig moet worden overwogen om het "lite" karakter te behouden.
-*   **Theming/Customisatie (Beperkt):** Beperkte opties voor visuele aanpassing, zoals een "donkere modus" of het instellen van een accentkleur.
+### 7. **Meertaligheid (Basisimplementatie)**
+- **Beschrijving:** Voeg basisondersteuning voor meerdere talen toe met een eenvoudige taalwisselaar.
+- **Waarom:** Maakt de applicatie toegankelijker voor bredere gebruikersgroepen.
+- **Prioriteit:** Laag
 
 ---
+
+## Lange Termijn (Focus: Uitgebreide Mogelijkheden & Performance)
+
+### 8. **Geavanceerde Gebruikersbeheer**
+- **Beschrijving:** Implementatie van rolbeheer met admin/agent rollen.
+- **Waarom:** Voorbereiding op grotere organisaties en meer complexe gebruiksscenario's.
+- **Prioriteit:** Laag
+
+### 9. **Theming & Customisatie**
+- **Beschrijving:** Beperkte thema-opties zoals donkere modus of accentkleuren.
+- **Waarom:** Verbeterde gebruikerservaring en aanpasbaarheid.
+- **Prioriteit:** Laag
+
+---
+
+## Implementatietijdlijn (Geschat)
+
+| Periode | Taken |
+|--------|-------|
+| 1-2 weken | Sessiebeveiliging, logging naar bestand, foutafhandeling |
+| 3-4 weken | Caching voor rapportages, testbaarheid verbeteren |
+| 5-6 weken | Configuratie via environment variabelen |
+| 7+ weken | Meertaligheid en rolbeheer (optioneel) |
